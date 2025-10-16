@@ -1,0 +1,72 @@
+services:
+  mariadb:
+    image: mariadb:12.1.1-rc
+    container_name: e2e-employees-mariadb
+    environment:
+      MARIADB_DATABASE: employees
+      MARIADB_USER: employees
+      MARIADB_PASSWORD: employees
+      MARIADB_ROOT_PASSWORD: employees
+    healthcheck:
+        test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+        interval: 5s
+        timeout: 30s
+        retries: 5
+  
+  employees:
+    image: employees:1.0.0
+    container_name: e2e-employees-app
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mariadb://mariadb:3306/employees
+      SPRING_DATASOURCE_USERNAME: employees
+      SPRING_DATASOURCE_PASSWORD: employees
+
+  selenium-hub:
+    image: selenium/hub:4.36.0
+    container_name: selenium-hub
+    ports:
+      - "4442:4442"
+      - "4443:4443"
+      - "4444:4444"    
+  chrome:
+    image: selenium/node-chrome:139.0-20250909
+    container_name: chrome
+    depends_on:
+      - selenium-hub
+    environment:
+      SE_EVENT_BUS_HOST: selenium-hub
+      SE_EVENT_BUS_PUBLISH_PORT: 4442
+      SE_EVENT_BUS_SUBSCRIBE_PORT: 4443
+      #elvileg volumes nelkul hisztiyik -> chrome hasznalja ezt anelkul hibat dob, doksijaban le van irva
+    volumes:
+      - /dev/shm:/dev/shm
+
+   #vegyuk fel a videora
+  chrome-video:
+    image: selenium/video:ffmpeg-8.0-20251001
+    container_name: chrome-video
+    depends_on:
+      - chrome
+    environment:
+      FILE_NAME: chrome-video.mp4
+      DISPLAY_CONTAINER_NAME: chrome
+    volumes:
+      - ./videos:/videos
+
+  employees-selenium:
+    image: employees-selenium:1.0.0
+    container_name: employees-selenium
+    depends_on:
+      employees:
+        condition: service_healthy
+    environment:
+      SELENIUM_DRIVER: RemoteWebDriver
+      SELENIUM_HUB_URL: http://selenium-hub:4444
+      SELENIUM_SUT_URL: http://employees:8080
+    #test futtatasa soran generalodott reportot kimasoljuk a volumere hogy ne vesszen el
+    volumes:
+      - ./reports:/app/target/surfire-reports
+          
